@@ -1,0 +1,25 @@
+// just adding whatever libraries come to mind
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <signal.h>
+#include <time.h>
+
+// for the pipe and shared memory
+#define PIPE_IN "fss_in"
+#define PIPE_OUT "fss_out"
+#define BUFFER_SIZE 1024
+
+char *current_timestamp() {
+    time_t now = time(NULL);
+    static char buffer[20];
+    strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", localtime(&now));
+    return buffer;
+}
+
+
+int main() {
+    printf("Τρέχον Timestamp: %s\n", current_timestamp());
+    return 0;
+}
