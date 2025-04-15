@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include <time.h>
+#include <errno.h>
 
 // for the pipe and shared memory
 #define PIPE_IN "fss_in"
@@ -19,7 +20,18 @@ char *current_timestamp() {
 }
 
 
+void log_message(const char *logfile, const char *message) {
+    FILE *fp = fopen(logfile, "a"); // Open file and in append mode if needed to paste message
+    if (fp == NULL) {
+        perror("Error opening log file");
+        return;
+    }
+    fprintf(fp, "%s: %s\n", current_timestamp(), message); // Write the message to the file
+    fclose(fp);
+}
+
 int main() {
     printf("Τρέχον Timestamp: %s\n", current_timestamp());
+    log_message("logfile.log", "Hello World!"); 
     return 0;
 }
