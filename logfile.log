@@ -1,22 +1,20 @@
-2025-04-15 23:47:04: Hello World!
-2025-04-15 23:47:11: Hello World!
-2025-04-15 23:47:12: Hello World!
-2025-04-16 00:00:30: Hello World!
-2025-04-16 00:00:31: Hello World!
-2025-04-16 00:00:32: Hello World!
-2025-04-16 00:00:35: Hello World!
-2025-04-16 00:01:27: Hello World!
-2025-04-16 00:01:31: Hello World!
-2025-04-16 00:01:57: Hello World!
-2025-04-16 00:02:00: Hello World!
-2025-04-16 00:06:20: Hello World!
-2025-04-16 00:06:20: Log file set
-2025-04-16 00:06:23: Hello World!
-2025-04-16 00:06:27: Hello World!
-2025-04-16 00:06:27: Log file set
-2025-04-16 00:06:36: Hello World!
-2025-04-16 00:06:36: Log file set
-2025-04-16 00:31:45: Hello World!
-2025-04-16 00:34:04: Hello World!
-2025-04-16 00:34:06: Hello World!
-2025-04-16 00:34:06: parse_arguments function called
+[2025-04-16 20:33:: Hello World!
+[2025-04-16 20:33:: parse_arguments function called
+[2025-04-16 20:33:: Named pipes created
+[2025-04-16 20:33:: Signal handler for SIGCHLD set up
+[2025-04-16 20:33:: Hello World!
+[2025-04-16 20:33:: parse_arguments function called
+[2025-04-16 20:33:: Named pipes created
+[2025-04-16 20:33:: Signal handler for SIGCHLD set up
+[2025-04-16 20:38:09]: Hello World!
+[2025-04-16 20:38:09]: parse_arguments function called
+[2025-04-16 20:38:09]: Named pipes created
+[2025-04-16 20:38:09]: Signal handler for SIGCHLD set up
+[2025-04-16 20:43:02]: Hello World!
+[2025-04-16 20:43:02]: parse_arguments function called
+[2025-04-16 20:43:02]: Named pipes created
+[2025-04-16 20:43:02]: Signal handler for SIGCHLD set up
+[2025-04-16 20:47:13]: Hello World!
+[2025-04-16 20:47:13]: parse_arguments function called
+[2025-04-16 20:47:13]: Named pipes created
+[2025-04-16 20:47:13]: Signal handler for SIGCHLD set up

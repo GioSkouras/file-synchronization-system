@@ -6,15 +6,21 @@
 #include <signal.h>
 #include <time.h>
 #include <errno.h>
+#include <fcntl.h> 
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
 
 // for the pipe and shared memory
 #define PIPE_IN "fss_in"
 #define PIPE_OUT "fss_out"
 #define BUFFER_SIZE 1024
 
+int worker_limit = 5; // Global variable and default value for worker limit
+
 char *current_timestamp() {
     time_t now = time(NULL);
-    static char buffer[20];
+    static char buffer[30];
     strftime(buffer, sizeof(buffer), "[%Y-%m-%d %H:%M:%S]", localtime(&now));
     return buffer;
 }
@@ -37,23 +43,66 @@ int parse_arguments(int argc, char *argv[] , char **log_file, char **config_file
         exit(EXIT_FAILURE);
     }
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-l") == 0 ) {
+        if (strcmp(argv[i], "-l") == 0 && i + 1 < argc) {
             *log_file = argv[++i];
-        } else if (strcmp(argv[i], "-c") == 0 ) {
+        } else if (strcmp(argv[i], "-c") == 0 && i + 1 < argc) {
             *config_file = argv[++i];
-        } else if (strcmp(argv[i], "-n") == 0 ) {
-            int worker_limit = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "-n") == 0 && i + 1 < argc) {
+            worker_limit = atoi(argv[++i]);
+            if (worker_limit <= 0) {
+                fprintf(stderr, "Error: Worker limit must be a positive integer.\n");
+                exit(EXIT_FAILURE);
+            }
             return worker_limit;
         }
     }
 }
 
+// an early function to handle SIGCHLD signal
+void sigchild_handler(int signo) {
+    pid_t pid;
+    int status;
+    while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
+        printf("Child process %d terminated with status %d\n", pid, status);
+    }
+}
+
+
+
 int main(int argc, char *argv[]) {
     printf("Τρέχον Timestamp: %s\n", current_timestamp());
     log_message("logfile.log", "Hello World!"); 
+
     char *log_file = NULL;
     char *config_file = NULL;
+
+
     int limit = parse_arguments(argc, argv, &log_file, &config_file);
     log_message(log_file, "parse_arguments function called");
+
+    // Create named pipes
+    if (mkfifo(PIPE_IN, 0666) == -1) {
+        if (errno != EEXIST) {
+            perror("Error creating input pipe");
+            exit(EXIT_FAILURE);
+        }
+    }
+    if (mkfifo(PIPE_OUT, 0666) == -1) {
+        if (errno != EEXIST) {
+            perror("Error creating output pipe");
+            exit(EXIT_FAILURE);
+        }
+    }
+    log_message(log_file, "Named pipes created");
+
+    
+    // Set up signal handler for SIGCHLD
+    
+    if (signal(SIGCHLD, sigchild_handler) == SIG_ERR) {
+        perror("Error setting up signal handler");
+        exit(EXIT_FAILURE);
+    }
+    log_message(log_file, "Signal handler for SIGCHLD set up");
+
     return 0;
 }
