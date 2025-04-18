@@ -8,7 +8,7 @@ CFLAGS = -Wall -Wextra -std=c99
 TARGET = fss_manager
 
 # Source files
-SOURCES = fss_manager.c
+SOURCES = fss_manager.c sync_info_mem_store.c
 OBJECTS = $(SOURCES:.c=.o)
 
 # Default target: all
@@ -24,7 +24,7 @@ $(TARGET): $(OBJECTS)
 
 
 clean:
-	rm -f $(TARGET) $(OBJECTS) fss_in fss_out
+	rm -f $(TARGET) $(OBJECTS) fss_in fss_out logfile.log 
 
 run: $(TARGET)
 	./$(TARGET) -l logfile.log -c config.txt -n 5
