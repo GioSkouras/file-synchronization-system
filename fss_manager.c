@@ -11,7 +11,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include "sync_info_mem_store.h"
-
+#include "fss_manager.h"
 
 
 // for the pipe and shared memory
@@ -20,13 +20,6 @@
 #define BUFFER_SIZE 1024
 
 int worker_limit = 5; // Global variable and default value for worker limit
-
-// fucntion calls fow now 
-void read_config(const char *config_path, const char *log_file);
-char *current_timestamp();
-void log_message(const char *logfile, const char *message);
-int parse_arguments(int argc, char *argv[], char **log_file, char **config_file);
-void sigchild_handler(int signo);
 
 
 
