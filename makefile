@@ -1,30 +1,44 @@
 
-CC = gcc
+CC      := gcc
+CFLAGS  := -Wall -Wextra -std=c99
+LDFLAGS :=
 
+# Binaries
+MANAGER := fss_manager
+WORKER  := fss_worker
 
-CFLAGS = -Wall -Wextra -std=c99
+# Sources
+MANAGER_SRCS := fss_manager.c sync_info_mem_store.c
+WORKER_SRCS  := fss_worker.c
 
+# Objects
+MANAGER_OBJS := $(MANAGER_SRCS:.c=.o)
+WORKER_OBJS  := $(WORKER_SRCS:.c=.o)
 
-TARGET = fss_manager
+.PHONY: all clean run
 
-# Source files
-SOURCES = fss_manager.c sync_info_mem_store.c
-OBJECTS = $(SOURCES:.c=.o)
+all: $(MANAGER) $(WORKER)
 
-# Default target: all
-all: $(TARGET)
+# Link manager
+$(MANAGER): $(MANAGER_OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^
 
+# Link worker
+$(WORKER): $(WORKER_OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^
 
-$(TARGET): $(OBJECTS)
-	$(CC) $(CFLAGS) -o $(TARGET) $(OBJECTS)
-
-
+# Generic rule to compile .c -> .o
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
-
 clean:
-	rm -f $(TARGET) $(OBJECTS) fss_in fss_out logfile.log 
+	rm -f \
+		$(MANAGER) $(WORKER) \
+		$(MANAGER_OBJS) $(WORKER_OBJS) \
+		fss_in fss_out \
+		logfile.log \
+		manager.log
 
-run: $(TARGET)
-	./$(TARGET) -l logfile.log -c config.txt -n 5
+# Quick run of manager with example args
+run: $(MANAGER)
+	./$(MANAGER) -l logfile.log -c config.txt -n 5
