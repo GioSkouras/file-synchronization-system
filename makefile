@@ -8,7 +8,7 @@ MANAGER := fss_manager
 WORKER  := fss_worker
 
 # Sources
-MANAGER_SRCS := fss_manager.c sync_info_mem_store.c
+MANAGER_SRCS := fss_manager.c sync_info_mem_store.c sync_task_queue.c
 WORKER_SRCS  := fss_worker.c
 
 # Objects

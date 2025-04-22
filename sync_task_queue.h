@@ -3,6 +3,7 @@
 
 #include <limits.h>
 
+#define PATH_MAX 4096
 // A struct representing a sync task
 typedef struct SyncTask {
     char source_dir[PATH_MAX];

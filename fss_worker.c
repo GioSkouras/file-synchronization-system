@@ -12,11 +12,9 @@ char *current_timestamp() {
 }
 
 int main(int argc, char *argv[]) {
-    if (argc != 5) {
-        fprintf(stderr, "Stub worker usage: %s <src> <tgt> ALL FULL\n", argv[0]);
-        return EXIT_FAILURE;
-    }
-    printf("%s fss_worker stub: src=%s, tgt=%s, file=%s, op=%s\n",
-           current_timestamp(), argv[1], argv[2], argv[3], argv[4]);
-    return EXIT_SUCCESS;
+    printf("EXEC_REPORT_START\n");
+    printf("STATUS: SUCCESS\n");
+    printf("DETAILS: stub test OK\n");
+    printf("EXEC_REPORT_END\n");
+    return 0;
 }

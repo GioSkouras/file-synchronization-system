@@ -13,6 +13,7 @@
 #include <sys/wait.h>
 #include "sync_info_mem_store.h"
 #include "fss_manager.h"
+#include "sync_task_queue.h"
 
 #define WORKER_PATH "./fss_worker"
 // for the pipe and shared memory
@@ -20,7 +21,11 @@
 #define PIPE_OUT "fss_out"
 #define BUFFER_SIZE 1024
 
+static WorkerInfo *workers_head = NULL; // Head of the linked list for workers
 int worker_limit = 5; // Global variable and default value for worker limit
+int active_workers = 0; // Number of active workers
+SyncQueue queue = {0}; // Initialize the queue
+
 
 
 
@@ -65,19 +70,82 @@ int parse_arguments(int argc, char *argv[] , char **log_file, char **config_file
     return worker_limit; 
 }
 
-void sigchld_handler(int signo) {
-    (void)signo; // Avoid unused parameter warning (finally removed it)
-    int saved_errno = errno;  // Save errno because waitpid may change it
-    pid_t pid;
-    int status;
 
-    // Loop to handle all terminated child processes
-    while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
-        // Logging outside handler is safer, so just minimal action here
-        write(STDOUT_FILENO, "SIGCHLD caught\n", 15);
+
+int read_exec_report(int fd, ExecReport *out) {
+    char line[BUFFER_SIZE];
+    FILE *stream = fdopen(fd, "r");
+    if (!stream) return -1;
+    // initialize
+    out->err_count = 0;
+    // read until EXEC_REPORT_START
+    while (fgets(line, sizeof(line), stream)) {
+        if (strncmp(line, "EXEC_REPORT_START", 17)==0) break;
     }
+    if (feof(stream)) return -1;
+    // read fields
+    while (fgets(line, sizeof(line), stream)) {
+        if (strncmp(line, "STATUS:", 7)==0) {
+            sscanf(line+7, "%15s", out->status);
+        } else if (strncmp(line, "DETAILS:", 8)==0) {
+            strncpy(out->details, line+8, sizeof(out->details)-1);
+            // strip newline
+            char *nl = strchr(out->details,'\n'); if(nl) *nl='\0';
+        } else if (strncmp(line, "ERRORS:", 7)==0) {
+            // read error lines
+            while (fgets(line, sizeof(line), stream) && strncmp(line, "EXEC_REPORT_END",16)!=0) {
+                if (line[0]=='-' && out->err_count<32) {
+                    // skip leading "- "
+                    char *msg = strdup(line+1);
+                    // strip newline
+                    char *nl = strchr(msg,'\n'); if(nl) *nl='\0';
+                    out->errors[out->err_count++] = msg;
+                }
+            }
+            break;
+        } else if (strncmp(line, "EXEC_REPORT_END",16)==0) {
+            break;
+        }
+    }
+    return 0;
+}
 
-    errno = saved_errno;  // Restore errno
+
+
+
+void sigchld_handler(int signo) {
+    (void)signo;
+    int status;
+    pid_t pid;
+    while ((pid = waitpid(-1,&status,WNOHANG)) > 0) {
+        WorkerInfo *w = remove_worker_info(pid);
+        if (!w) continue;
+        // parse report
+        ExecReport rpt;
+        if (read_exec_report(w->pipe_fd, &rpt)==0) {
+            char msg[BUFFER_SIZE];
+            snprintf(msg,sizeof(msg),"Report: SRC=%s TGT=%s STATUS=%s DETAILS=%s ERR_COUNT=%d", w->src,w->tgt,rpt.status,rpt.details,rpt.err_count);
+            log_message("manager.log", msg);
+            // update sync_info
+            SyncInfo *si = find_sync_info(w->src);
+            if (si) {
+                si->last_sync_time = time(NULL);
+                si->error_count = rpt.err_count;
+            }
+            // free errors
+            for (int i=0;i<rpt.err_count;i++) free(rpt.errors[i]);
+        } else {
+            log_message("manager.log","Failed to parse exec_report");
+        }
+        close(w->pipe_fd);
+        free(w);
+        // spawn next if queued
+        if (!is_queue_empty(&queue)) {
+            SyncTask *t = dequeue_sync_task(&queue);
+            spawn_worker(t->source_dir, t->target_dir, "ALL","FULL","manager.log");
+            free(t);
+        }
+    }
 }
 
 void setup_sigchld_handler() {
@@ -92,7 +160,54 @@ void setup_sigchld_handler() {
 }
 
 
+// add a running worker to list
+void add_worker_info(pid_t pid, int pipe_fd, const char *src, const char *tgt) {
+    WorkerInfo *w = malloc(sizeof(*w));
+    w->pid = pid; w->pipe_fd = pipe_fd;
+    strncpy(w->src, src, PATH_MAX);
+    strncpy(w->tgt, tgt, PATH_MAX);
+    w->next = workers_head;
+    workers_head = w;
+    active_workers++;
+}
 
+// remove and return worker info by pid
+WorkerInfo* remove_worker_info(pid_t pid) {
+    WorkerInfo **p = &workers_head;
+    while (*p) {
+        if ((*p)->pid == pid) {
+            WorkerInfo *w = *p;
+            *p = w->next;
+            active_workers--;
+            return w;
+        }
+        p = &(*p)->next;
+    }
+    return NULL;
+}
+
+
+
+void spawn_worker(const char *src, const char *tgt, const char *file,const char *op, const char *log_file) {
+    int pipefd[2];
+    if (pipe(pipefd) < 0) { 
+        perror("pipe"); return; 
+    }
+    pid_t pid = fork();
+    if (pid == 0) {
+        close(pipefd[0]); dup2(pipefd[1], STDOUT_FILENO); close(pipefd[1]);
+        execl(WORKER_PATH, "fss_worker", src, tgt, file, op, (char*)NULL);
+        perror("execl");
+    } else if (pid > 0) {
+        close(pipefd[1]);
+        add_worker_info(pid, pipefd[0], src, tgt);
+        char msg[BUFFER_SIZE];
+        snprintf(msg, sizeof(msg), "Spawned worker PID %d for %s->%s", pid, src, tgt);
+        log_message(log_file, msg);
+    } else {
+        perror("fork");
+    }
+}
 
 void read_config(const char *config_file , const char *log_file) {
     FILE *file = fopen(config_file, "r");
@@ -126,6 +241,12 @@ void read_config(const char *config_file , const char *log_file) {
 
 
 
+
+
+
+
+
+
 int main(int argc, char *argv[]) {
     char *log_file = NULL, *config_file = NULL;
     printf("Startup: %s\n", current_timestamp());
@@ -153,32 +274,20 @@ int main(int argc, char *argv[]) {
     }
     log_message(log_file, "All sync info printed");
 
-    
-
-    
-
-    // ----- TEST: execl one worker -----
-    SyncInfo *first = get_all_sync_infos();
-    if (first) {
-        pid_t pid = fork();
-        if (pid == 0) {
-            // child: execl worker
-            execl(WORKER_PATH, "fss_worker", first->source_dir, first->target_dir,
-                "ALL", "FULL", (char*)NULL);
-            perror("execl");
-            exit(EXIT_FAILURE);
-        } else if (pid > 0) {
-            char msg[BUFFER_SIZE];
-            snprintf(msg, sizeof(msg), "Spawned worker PID %d", pid);
-            log_message(log_file, msg);
-            int status;
-            waitpid(pid, &status, 0);
-            snprintf(msg, sizeof(msg), "Worker PID %d exited status %d", pid, WEXITSTATUS(status));
-            log_message(log_file, msg);
-        } else {
-            perror("fork");
-        }
+    SyncInfo *cur = get_all_sync_infos();
+    while (cur) {
+        // file="ALL", op="FULL"
+        spawn_worker(cur->source_dir, cur->target_dir, "ALL", "FULL", log_file);
+        cur = cur->next;
     }
 
-return 0;
+    
+    // now block to wait for signals/tasks (actual event loop later)
+    while (active_workers > 0 || !is_queue_empty(&queue)) {
+        pause();
+    }
+    log_message(log_file, "All workers done, exiting");
+    return 0;
+
+    
 }

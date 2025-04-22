@@ -5,7 +5,6 @@
 
 #include <limits.h>
 
-#define PATH_MAX 4096
 
 // Initialize the queue
 void init_queue(SyncQueue *queue) {
