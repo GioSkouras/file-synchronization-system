@@ -11,6 +11,9 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <sys/inotify.h>
+#include <sys/select.h>
+#include <limits.h>
 #include "sync_info_mem_store.h"
 #include "fss_manager.h"
 #include "sync_task_queue.h"
@@ -20,12 +23,14 @@
 #define PIPE_IN "fss_in"
 #define PIPE_OUT "fss_out"
 #define BUFFER_SIZE 1024
+#define WATCH_FLAGS   (IN_CREATE | IN_MODIFY | IN_DELETE)
 
 static WorkerInfo *workers_head = NULL; // Head of the linked list for workers
 int worker_limit = 5; // Global variable and default value for worker limit
 int active_workers = 0; // Number of active workers
 SyncQueue queue = {0}; // Initialize the queue
-
+int inotify_fd = -1;
+int fd_cmd = -1, fd_resp = -1;
 
 
 
@@ -49,9 +54,30 @@ void log_message(const char *logfile, const char *message) {
     fclose(fp);
 }
 
+// Send response back to console and log
+void send_response(const char *logfile, const char *msg) {
+    char outbuf[BUFFER_SIZE];
+    snprintf(outbuf, sizeof(outbuf), "%s %s\n", current_timestamp(), msg); 
+    write(fd_resp, outbuf, strlen(outbuf)); // send response to console
+    FILE *fp = fopen(logfile, "a"); // Open file 
+    if (fp) { 
+        fputs(outbuf, fp); 
+        fclose(fp);
+    }
+}
+
+// Check if a sync is currently in progress for a source
+int is_sync_in_progress(const char *src) {
+    for (WorkerInfo *w = workers_head; w; w = w->next) { // iterate through the list
+        if (strcmp(w->src, src) == 0) 
+        return 1;
+    }
+    return 0;
+}
+
 int parse_arguments(int argc, char *argv[] , char **log_file, char **config_file) {
     if (argc < 7) { // Check if there are enough arguments
-        fprintf(stderr, "Usage: %s -l <log_file> -c <config_file> -n <worker_limit>\n", argv[0]);
+        fprintf(stderr, "Usage: %s -l <manager.log> -c <config_file> -n <worker_limit>\n", argv[0]);
 
     }
     for (int i = 1; i < argc; i++) {
@@ -119,14 +145,15 @@ void sigchld_handler(int signo) {
     pid_t pid;
     while ((pid = waitpid(-1,&status,WNOHANG)) > 0) {
         WorkerInfo *w = remove_worker_info(pid);
-        if (!w) continue;
-        // parse report
+        if (!w){
+            log_message("manager.log","Worker not found in list");
+            continue;
+        } 
         ExecReport rpt;
         if (read_exec_report(w->pipe_fd, &rpt)==0) {
             char msg[BUFFER_SIZE];
             snprintf(msg,sizeof(msg),"Report: SRC=%s TGT=%s STATUS=%s DETAILS=%s ERR_COUNT=%d", w->src,w->tgt,rpt.status,rpt.details,rpt.err_count);
             log_message("manager.log", msg);
-            // update sync_info
             SyncInfo *si = find_sync_info(w->src);
             if (si) {
                 si->last_sync_time = time(NULL);
@@ -191,7 +218,8 @@ WorkerInfo* remove_worker_info(pid_t pid) {
 void spawn_worker(const char *src, const char *tgt, const char *file,const char *op, const char *log_file) {
     int pipefd[2];
     if (pipe(pipefd) < 0) { 
-        perror("pipe"); return; 
+        perror("pipe"); 
+        return; 
     }
     pid_t pid = fork();
     if (pid == 0) {
@@ -235,6 +263,7 @@ void read_config(const char *config_file , const char *log_file) {
             }
         }
     }
+    fclose(file);
 
 }
 
@@ -258,36 +287,174 @@ int main(int argc, char *argv[]) {
     mkfifo(PIPE_OUT, 0666);
     log_message(log_file, "Named pipes ready");
 
+    // open pipes
+    int fd_cmd  = open(PIPE_IN,  O_RDONLY | O_NONBLOCK);
+    int fd_resp = open(PIPE_OUT, O_WRONLY);
+    if (fd_cmd < 0 || fd_resp < 0) {
+        perror("Opening named pipes in manager");
+    }
+
+
     setup_sigchld_handler();
     log_message(log_file, "SIGCHLD handler set");
 
+    init_queue(&queue); 
     init_store();
     read_config(config_file, log_file);
     log_message(log_file, "Config loaded");
 
 
-    //pint all the sync info
-    SyncInfo *current = get_all_sync_infos();
-    while (current != NULL) {
-        printf("Source: %s, Target: %s\n", current->source_dir, current->target_dir);
-        current = current->next;
-    }
-    log_message(log_file, "All sync info printed");
-
-    SyncInfo *cur = get_all_sync_infos();
-    while (cur) {
-        // file="ALL", op="FULL"
-        spawn_worker(cur->source_dir, cur->target_dir, "ALL", "FULL", log_file);
-        cur = cur->next;
+    // Initialize inotify
+    inotify_fd = inotify_init1(IN_NONBLOCK);
+    if (inotify_fd < 0) {
+        perror("inotify_init1");
     }
 
+    // Add watch for source directories
+    SyncInfo *Syinfo = get_all_sync_infos();
+    while(Syinfo) {
+        inotify_add_watch(inotify_fd, Syinfo->source_dir, WATCH_FLAGS);
+        Syinfo = Syinfo->next;
+    }
+
+    log_message(log_file, "Inotify watches added");
+    // 
+    Syinfo = get_all_sync_infos();
+    while(Syinfo) {
+        spawn_worker(Syinfo->source_dir, Syinfo->target_dir, "ALL", "FULL", log_file);
+        Syinfo = Syinfo->next;
+    }
+    log_message(log_file, "Workers spawned for all sync tasks");
     
-    // now block to wait for signals/tasks (actual event loop later)
+
+    // Main loop to read commands from the console
+    int running = 1;
+    while (running) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(fd_cmd, &rfds);
+        FD_SET(inotify_fd, &rfds);
+        int maxfd = (fd_cmd > inotify_fd ? fd_cmd : inotify_fd) + 1;
+
+        if (select(maxfd, &rfds, NULL, NULL, NULL) < 0) {
+            if (errno == EINTR) continue;
+            perror("select");
+            break;
+        }
+        // console command
+        if (FD_ISSET(fd_cmd, &rfds)) {
+            char buf[BUFFER_SIZE];
+            ssize_t n = read(fd_cmd, buf, sizeof(buf)-1);
+            if (n > 0) {
+                buf[n] = '\0';
+                // process possibly multiple lines
+                char *line = strtok(buf, "\n");
+                while (line) {
+                    if (strncmp(line, "add ", 4) == 0) {
+                        char src[PATH_MAX], tgt[PATH_MAX];
+                        if (sscanf(line+4, "%s %s", src, tgt) == 2) {
+                            if (add_sync_info(src, tgt) == 0) {
+                                inotify_add_watch(inotify_fd, src, WATCH_FLAGS);
+                                spawn_worker(src, tgt, "ALL", "FULL", log_file);
+                                send_response(log_file, "Added directory: %{src} -> %{tgt}");
+                                send_response(log_file, "Monitoring started for %{src}");
+                            } else {
+                                send_response(log_file, "Already in queue: %{src}");
+                            }
+                        }
+                    } else if (strncmp(line, "cancel ", 7) == 0) {
+                        char src[PATH_MAX];
+                        sscanf(line+7, "%s", src);
+                        SyncInfo *info = find_sync_info(src);
+                        if (info && info->active) {
+                            info->active = 0;
+                            send_response(log_file, "Monitoring stopped for %{src}");
+                        } else {
+                            send_response(log_file, "Directory not monitored: %{src}");
+                        }
+                    } else if (strncmp(line, "status ", 7) == 0) {
+                        char src[PATH_MAX];
+                        sscanf(line+7, "%s", src);
+                        SyncInfo *info = find_sync_info(src);
+                        if (info && info->active) {
+                            send_response(log_file, "Status requested for %{src}");
+                            char buf2[BUFFER_SIZE];
+                            snprintf(buf2, sizeof(buf2), "Directory: %{src}");
+                            send_response(log_file, buf2);
+                            snprintf(buf2, sizeof(buf2), "Target: %{s}", info->target_dir);
+                            send_response(log_file, buf2);
+                            char ts[64];
+                            strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", localtime(&info->last_sync_time));
+                            snprintf(buf2, sizeof(buf2), "Last Sync: %s", ts);
+                            send_response(log_file, buf2);
+                            snprintf(buf2, sizeof(buf2), "Errors: %d", info->error_count);
+                            send_response(log_file, buf2);
+                            send_response(log_file, "Status: Active");
+                        } else {
+                            send_response(log_file, "Directory not monitored: %{src}");
+                        }
+                    } else if (strncmp(line, "sync ", 5) == 0) {
+                        char src[PATH_MAX];
+                        sscanf(line+5, "%s", src);
+                        SyncInfo *info = find_sync_info(src);
+                        if (info && info->active) {
+                            if (is_sync_in_progress(src)) {
+                                send_response(log_file, "Sync already in progress %{src}");
+                            } else if (active_workers < worker_limit) {
+                                spawn_worker(src, info->target_dir, "ALL", "FULL", log_file);
+                                send_response(log_file, "Syncing directory: %{src} -> %{t}" );
+                            } else {
+                                enqueue_sync_task(&queue, src, info->target_dir);
+                                send_response(log_file, "Sync queued for %{src}");
+                            }
+                        } else {
+                            send_response(log_file, "Directory not monitored: %{src}");
+                        }
+                    } else if (strncmp(line, "shutdown", 8) == 0) {
+                        send_response(log_file, "Shutting down manager...");
+                        running = 0;
+                    }
+                    line = strtok(NULL, "\n");
+                }
+            }
+        }
+        // inotify event
+        if (FD_ISSET(inotify_fd, &rfds)) {
+            char evbuf[BUFFER_SIZE];
+            ssize_t len = read(inotify_fd, evbuf, sizeof(evbuf));
+            ssize_t i = 0;
+            while (i < len) {
+                struct inotify_event *ev = (struct inotify_event *)(evbuf + i);
+                if (ev->len) {
+                    // determine src by matching watch descriptor -> skipped here
+                    // assume mapping from wd -> src exists
+                    // spawn_worker(src, tgt, ev->name,
+                    //   (ev->mask & IN_CREATE)?"ADDED":
+                    //   (ev->mask & IN_MODIFY)?"MODIFIED":"DELETED",
+                    //   log_file);
+                }
+                i += sizeof(struct inotify_event) + ev->len;
+            }
+        }
+    }
+
+    send_response(log_file, "Waiting for all active workers to finish.");
     while (active_workers > 0 || !is_queue_empty(&queue)) {
         pause();
     }
-    log_message(log_file, "All workers done, exiting");
-    return 0;
+    send_response(log_file, "Processing remaining queued tasks.");
+    // process queued tasks
+    while (!is_queue_empty(&queue)) {
+        SyncTask *t = dequeue_sync_task(&queue);
+        spawn_worker(t->source_dir, t->target_dir, "ALL", "FULL", log_file);
+        free(t);
+    }
+    send_response(log_file, "Manager shutdown complete.");
 
+    // cleanup
+    close(fd_cmd);
+    close(fd_resp);
+    close(inotify_fd);
+    return 0;
     
 }
