@@ -45,6 +45,7 @@ clean:
 		$(CONSOLE_OBJS) \
 		fss_in fss_out \
 		manager.log \
+		console_log.log \
 		
 		
 

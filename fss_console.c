@@ -33,14 +33,33 @@ void send_command(const char *cmd) {
 // Read manager response
 void read_response() {
     char buf[MAX_LINE];
-    ssize_t n = read(fd_read, buf, MAX_LINE - 1);
-    if (n > 0) {
+    ssize_t n;
+    while ((n = read(fd_read, buf, MAX_LINE - 1)) > 0) {
         buf[n] = '\0';
-        printf("[RESPONSE]: %s", buf);  // stdout
-    } else {
-        printf("No response from manager or pipe closed.\n");
+        printf("%s", buf);
+
+        if (strstr(buf, "__FSS_END__") != NULL) {
+            break; // End of response
+        }
+    }
+    if (n < 0 && errno != EAGAIN) {
+        perror("read response");
     }
 }
+
+// void read_response() {
+//     static FILE *resp_stream = NULL;
+//     if (!resp_stream) resp_stream = fdopen(fd_read, "r");
+
+//     char line[MAX_LINE];
+//     while (fgets(line, sizeof(line), resp_stream)) {
+//         printf("Response: %s", line); // Print what the response says
+        
+//         if (strcmp(line, "__FSS_END__\n") == 0) { // Ensure newline is included in comparison
+//             break;
+//         }
+//     }
+// }
 
 void cleanup() {
     if (fd_write != -1) close(fd_write);
@@ -83,12 +102,16 @@ int main(int argc, char *argv[]) {
         // remove trailing newline
         line[strcspn(line, "\n")] = 0;
 
-        if (strcmp(line, "exit") == 0 || strcmp(line, "quit") == 0)
+        if (strcmp(line, "exit") == 0 || strcmp(line, "quit" ) == 0)
             break;
 
         // send and receive
         send_command(line);
         read_response();
+
+        if (strcmp(line, "shutdown") == 0) {
+            break;
+        }
     }
 
     log_msg("Console terminated.");
