@@ -8,12 +8,19 @@
 #include <limits.h>
 
 #define BUF_SIZE 8192
+#define MAX_ERRORS 128 //just a number
+static char *errors[MAX_ERRORS]; // array of error messages
+static int   err_count = 0;
 
 // Function to print a report in the required format
 static void print_report(const char *status, const char *details) {
     printf("EXEC_REPORT_START\n");
     printf("STATUS: %s\n", status);
     printf("DETAILS: %s\n", details);
+    printf("ERRORS:\n");
+    for (int i = 0; i < err_count; i++) {
+        printf("- %s\n", errors[i]);
+    }
     printf("EXEC_REPORT_END\n");
 }
 
@@ -21,13 +28,17 @@ static void print_report(const char *status, const char *details) {
 static int copy_file(const char *source, const char *destination) {
     FILE *src_file = fopen(source, "rb");
     if (!src_file) {
-        fprintf(stderr, "Error: Could not open source file %s\n", source);
+        if (err_count < MAX_ERRORS) {
+            errors[err_count++] = strdup("Could not open source file");
+        }
         return -1;
     }
 
     FILE *dst_file = fopen(destination, "wb");
     if (!dst_file) {
-        fprintf(stderr, "Error: Could not open destination file %s\n", destination);
+        if (err_count < MAX_ERRORS) {
+            errors[err_count++] = strdup("Could not open destination file");
+        }
         fclose(src_file);
         return -1;
     }
@@ -36,7 +47,9 @@ static int copy_file(const char *source, const char *destination) {
     size_t bytes_read;
     while ((bytes_read = fread(buffer, 1, BUF_SIZE, src_file)) > 0) {
         if (fwrite(buffer, 1, bytes_read, dst_file) != bytes_read) {
-            fprintf(stderr, "Error: Failed to write to destination file %s\n", destination);
+            if (err_count < MAX_ERRORS) {
+                errors[err_count++] = strdup("Error writing to destination file");
+            }
             fclose(src_file);
             fclose(dst_file);
             return -1;
@@ -49,6 +62,9 @@ static int copy_file(const char *source, const char *destination) {
 }
 
 int main(int argc, char **argv) {
+
+    err_count = 0;
+
     // Check for correct number of arguments
     if (argc != 5) {
         fprintf(stderr, "Usage: %s <source> <destination> <file|ALL> <FULL|ADDED|MODIFIED|DELETED>\n", argv[0]);
@@ -91,7 +107,10 @@ int main(int argc, char **argv) {
             if (copy_file(src_path, dst_path) == 0) {
                 files_copied++;
             } else {
-                fprintf(stderr, "Warning: Failed to copy file %s\n", src_path);
+                if (err_count < MAX_ERRORS) {
+                    errors[err_count++] = strdup("Error copying file");
+                }
+
             }
         }
 
@@ -111,6 +130,9 @@ int main(int argc, char **argv) {
         if (copy_file(src_path, dst_path) == 0) {
             print_report("SUCCESS", "1 file processed");
         } else {
+            if (err_count < MAX_ERRORS) {
+                errors[err_count++] = strdup("Error copying file");
+            }
             fprintf(stderr, "Error: Failed to copy file %s\n", src_path);
             print_report("ERROR", "Failed to copy file");
         }
@@ -123,12 +145,18 @@ int main(int argc, char **argv) {
         if (unlink(dst_path) == 0) {
             print_report("SUCCESS", "1 file deleted");
         } else {
+            if (err_count < MAX_ERRORS) {
+                errors[err_count++] = strdup("Error deleting file");
+            }
             fprintf(stderr, "Error: Failed to delete file %s\n", dst_path);
             print_report("ERROR", "Failed to delete file");
         }
 
     } else {
         // Handle unknown operations
+        if (err_count < MAX_ERRORS) {
+            errors[err_count++] = strdup("Unknown operation");
+        }
         fprintf(stderr, "Error: Unknown operation %s\n", operation);
         print_report("ERROR", "Unknown operation");
     }
