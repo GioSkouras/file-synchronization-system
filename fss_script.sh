@@ -1,7 +1,7 @@
 #!/bin/bash
 
 
-# Function to show usage instructions
+# Show the user how to use this script if they mess up 
 usage() { 
   cat <<EOF
 Usage: $0 -p <path> -c <command> 
@@ -18,12 +18,12 @@ EOF
 path=""
 cmd=""
 
-# Parse command-line arguments
+# Grab command line options (-p and -c)
 while getopts "p:c:" opt; do
   case $opt in
-    p) path="$OPTARG" ;;  # Save the path (log file or directory to purge)
-    c) cmd="$OPTARG" ;;   # Save the command (what you want to do)
-    *) usage ;;           # If something's wrong, show usage info
+    p) path="$OPTARG" ;;  #  path 
+    c) cmd="$OPTARG" ;;   # command
+    *) usage ;;           # If somethings wrong, show usage info
   esac
 done
 
@@ -32,7 +32,7 @@ done
 
 # Handle commands like listAll, listMonitored, and listStopped
 if [[ "$cmd" =~ ^list(All|Monitored|Stopped)$ ]]; then
-  # Check if the log file exists and is readable
+  #  if the log file exists and is readable
   [[ ! -r "$path" ]] && { echo "Can't read log: $path"; exit 1; }
 
   # Use awk to process the log file
@@ -40,26 +40,29 @@ if [[ "$cmd" =~ ^list(All|Monitored|Stopped)$ ]]; then
     BEGIN {
       PROCINFO["sorted_in"] = "@ind_str_asc"  # Sort output alphabetically
     }
+    # Look for lines that say "Added sync info" to track whats being monitored
     /Added sync info:/ {
-      # Match lines like "Added sync info: SRC -> TGT"
+      
       if (match($0, /Added sync info: ([^ ]+) -> ([^ ]+)/, m)) {
         target[m[1]] = m[2]  # Save the target directory
         active[m[1]] = 1     # Mark it as active
       }
     }
+    # Look for lines that say "Monitoring stopped for" to track what stopped
     /Monitoring stopped for/ {
-      # Match lines like "Monitoring stopped for SRC"
+      
       if (match($0, /Monitoring stopped for ([^ ]+)/, m)) {
         active[m[1]] = 0  # Mark it as stopped
       }
     }
+    # Look for lines that say "Report:" to track the last sync time and status
     /Report:/ {
-      # Match report lines to extract timestamp, source, status, and details
+      
       if (match($0,
           /\[([0-9-]+ [0-9:]+)\]:.*SRC=([^ ]+).*STATUS=([^ ]+).*DETAILS=[[:space:]]*([^ ](.*?)) ERR_COUNT/,
           m)) {
         last_time[m[2]] = m[1]  # Save the timestamp as last sync time
-        status[m[2]]    = m[3]  # Save the status (e.g., SUCCESS, ERROR)
+        status[m[2]]    = m[3]  # Save the status 
         details[m[2]]   = m[4]  # Save additional details
       }
     }
@@ -68,8 +71,9 @@ if [[ "$cmd" =~ ^list(All|Monitored|Stopped)$ ]]; then
       for (s in target) {
         t  = target[s]  # Get the target directory
         lt = (s in last_time ? last_time[s] : "N/A")  # Last sync time or N/A
-        st = (s in status    ? status[s]    : "N/A")  # Status or N/A
-        dt = (s in details   ? details[s]   : "N/A")  # Details or N/A
+        st = (s in status    ? status[s]    : "N/A")  # etc
+        dt = (s in details   ? details[s]   : "N/A")  # etc
+        
         # Print based on the command
         if (cmd=="listAll" ||
             (cmd=="listMonitored" && active[s]==1) ||
@@ -88,10 +92,10 @@ if [[ "$cmd" == "purge" ]]; then
   if [[ -e "$path" ]]; then
     echo "Deleting: $path"  # Tell the user what's being deleted
     rm -rf -- "$path"  # Delete it (be careful with rm -rf! or we are fucked)
-    echo "Done!"  # Confirm the deletion
+    echo "Done!"  
     exit 0
   else
-    echo "Error: Not found: $path" >&2  # Show an error if it doesn't exist
+    echo "Error: Not found: $path" >&2  
     exit 1
   fi
 fi

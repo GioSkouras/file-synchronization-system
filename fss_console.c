@@ -7,7 +7,7 @@
 #include <errno.h>
 
 #define MAX_LINE 1024
-
+// Named pipes used to talk to the manager
 const char *fifo_in = "fss_in";
 const char *fifo_out = "fss_out";
 
@@ -26,46 +26,37 @@ void log_msg(const char *msg) {
 // Send command to manager
 void send_command(const char *cmd) {
     write(fd_write, cmd, strlen(cmd));
-    write(fd_write, "\n", 1); // send newline as delimiter
+    write(fd_write, "\n", 1); // Send newline to indicate end of command
     log_msg(cmd);
 }
 
-// Read manager response
+// Reads response lines from the manager until it hits "__FSS_END__"
 void read_response() {
     char buf[MAX_LINE];
     ssize_t n;
     while ((n = read(fd_read, buf, MAX_LINE - 1)) > 0) {
         buf[n] = '\0';
-        printf("%s", buf);
 
-        if (strstr(buf, "__FSS_END__") != NULL) {
+        if (strcmp(buf, "__FSS_END__") == 0) {
             break; // End of response
         }
+
+        printf("%s", buf);
+
+        
     }
     if (n < 0 && errno != EAGAIN) {
         perror("read response");
     }
 }
 
-// void read_response() {
-//     static FILE *resp_stream = NULL;
-//     if (!resp_stream) resp_stream = fdopen(fd_read, "r");
-
-//     char line[MAX_LINE];
-//     while (fgets(line, sizeof(line), resp_stream)) {
-//         printf("Response: %s", line); // Print what the response says
-        
-//         if (strcmp(line, "__FSS_END__\n") == 0) { // Ensure newline is included in comparison
-//             break;
-//         }
-//     }
-// }
-
+// Cleanup function to close file descriptors and log file
 void cleanup() {
     if (fd_write != -1) close(fd_write);
     if (fd_read != -1) close(fd_read);
     if (log_file) fclose(log_file);
 }
+
 
 int main(int argc, char *argv[]) {
     if (argc != 3 || strcmp(argv[1], "-l") != 0) {

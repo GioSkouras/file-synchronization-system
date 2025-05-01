@@ -8,21 +8,21 @@
 extern int worker_limit;
 
 typedef struct {
-    char status[16];          // SUCCESS, ERROR, PARTIAL
-    char details[128];        // e.g. "10 files copied..."
-    char *errors[32];         // lines after "ERRORS:" prefix
+    char status[16];          
+    char details[128];       
+    char *errors[32];         
     int  err_count;
 } ExecReport;
 
 typedef struct WorkerInfo {
     pid_t pid;           // PID of the worker process
-    int   pipe_fd;      // Pipe file descriptor for communication
+    int   pipe_fd;      
     char  src[PATH_MAX]; // Source directory
     char  tgt[PATH_MAX]; // Target directory
     struct WorkerInfo *next;
 } WorkerInfo;
 
-
+// Function declarations
 char *current_timestamp();
 void log_message(const char *logfile, const char *message);
 int parse_arguments(int argc, char *argv[], char **log_file, char **config_file);

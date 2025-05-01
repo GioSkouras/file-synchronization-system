@@ -24,4 +24,4 @@ SyncTask* dequeue_sync_task(SyncQueue *queue);
 int is_queue_empty(SyncQueue *queue);
 void free_queue(SyncQueue *queue);
 
-#endif // SYNC_TASK_QUEUE_H
+#endif

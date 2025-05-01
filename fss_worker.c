@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _POSIX_C_SOURCE 200809L // for sigaction to work
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,7 +33,6 @@ static int copy_file(const char *source, const char *destination) {
         }
         return -1;
     }
-
     FILE *dst_file = fopen(destination, "wb");
     if (!dst_file) {
         if (err_count < MAX_ERRORS) {
@@ -43,6 +42,7 @@ static int copy_file(const char *source, const char *destination) {
         return -1;
     }
 
+    
     char buffer[BUF_SIZE];
     size_t bytes_read;
     while ((bytes_read = fread(buffer, 1, BUF_SIZE, src_file)) > 0) {
@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
     const char *operation = argv[4];
     int files_copied = 0;
 
-    // Handle the "FULL" operation
+    // Handle the FULL operation
     if (strcmp(operation, "FULL") == 0) {
         DIR *dir = opendir(source_dir);
         if (!dir) {
@@ -122,7 +122,7 @@ int main(int argc, char **argv) {
         print_report(files_copied > 0 ? "SUCCESS" : "ERROR", details);
 
     } else if (strcmp(operation, "ADDED") == 0 || strcmp(operation, "MODIFIED") == 0) {
-        // Handle "ADDED" or "MODIFIED" operations
+        // Handle ADDED or MODIFIED operations
         char src_path[PATH_MAX], dst_path[PATH_MAX];
         snprintf(src_path, sizeof(src_path), "%s/%s", source_dir, file_name);
         snprintf(dst_path, sizeof(dst_path), "%s/%s", destination_dir, file_name);
@@ -138,7 +138,7 @@ int main(int argc, char **argv) {
         }
 
     } else if (strcmp(operation, "DELETED") == 0) {
-        // Handle "DELETED" operation
+        // Handle DELETED operation
         char dst_path[PATH_MAX];
         snprintf(dst_path, sizeof(dst_path), "%s/%s", destination_dir, file_name);
 
@@ -165,27 +165,3 @@ int main(int argc, char **argv) {
 }
 
 
-
-
-
-
-
-// #include <stdio.h>
-// #include <stdlib.h>
-// #include <time.h>
-
-// char *current_timestamp() {
-//     static char buf[64];
-//     time_t t = time(NULL);
-//     struct tm *tm = localtime(&t);
-//     strftime(buf, sizeof(buf), "[%Y-%m-%d %H:%M:%S]", tm);
-//     return buf;
-// }
-
-// int main(int argc, char *argv[]) {
-//     printf("EXEC_REPORT_START\n");
-//     printf("STATUS: SUCCESS\n");
-//     printf("DETAILS: stub test OK\n");
-//     printf("EXEC_REPORT_END\n");
-//     return 0;
-// }

@@ -11,7 +11,7 @@ static SyncInfo *head = NULL; // Head of the linked list
 
 // Initialize the store
 void init_store() {
-    head = NULL; // Initialize the head of the linked list to NULL
+    head = NULL; 
 }
 
 // Add a new sync info
@@ -19,7 +19,7 @@ int add_sync_info(const char *src, const char *tgt) {
     SyncInfo *new_info = (SyncInfo *)malloc(sizeof(SyncInfo)); // Allocate memory for new sync info
     if (new_info == NULL) {
         perror("Failed to allocate memory for new sync info");
-        return -1; // Return -1 on failure
+        return -1; 
     }
     strncpy(new_info->source_dir, src, PATH_MAX); 
     strncpy(new_info->target_dir, tgt, PATH_MAX); 
@@ -33,19 +33,19 @@ int add_sync_info(const char *src, const char *tgt) {
 
 // Find sync info by source directory   
 SyncInfo* find_sync_info(const char *src) {
-    SyncInfo *current = head; // Start from the head of the list
+    SyncInfo *current = head; 
     while (current != NULL) {
         if (strcmp(current->source_dir, src) == 0) { 
             return current; 
         }
         current = current->next;
     }
-    return NULL; // Return NULL if not found
+    return NULL; 
 }
 
 // get all sync infos
 SyncInfo* get_all_sync_infos() {
-    return head; // Return the head of the list
+    return head; 
 }
 
 // Free the store
@@ -56,5 +56,5 @@ void free_store() {
         current = current->next; 
         free(temp);
     }
-    head = NULL; // Set head to NULL after freeing all nodes
+    head = NULL; 
 }

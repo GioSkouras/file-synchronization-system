@@ -50,5 +50,6 @@ clean:
 		
 
 # Quick run of manager with example args
+# change if needed
 run: $(MANAGER)
-	./$(MANAGER) -l manager.log -c config.txt -n 5
+	./$(MANAGER) -l manager.log -c config.txt -n 2

@@ -54,7 +54,7 @@ int is_queue_empty(SyncQueue *queue) {
     return queue->front == NULL;
 }
 
-// Free all tasks in the queue
+//  Free all tasks in the queue
 void free_queue(SyncQueue *queue) {
     SyncTask *current = queue->front;
     while (current != NULL) {

@@ -1,8 +1,5 @@
 [LOG] Console started.
-[LOG] status /tmp/src1
-[LOG] add /tmp/src3 /tmp/dst3
-[LOG] cancel /tmp/src2
-[LOG] fss> sync /tmp/src1
-[LOG] sync /tmp/src1
+[LOG] sync /tmp/fss_test1
+[LOG] cancel /tmp/fss_test1
 [LOG] shutdown
 [LOG] Console terminated.
