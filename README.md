@@ -87,10 +87,7 @@ This project implements a **File Synchronization System (FSS)** that allows moni
 
 
 ## Notes 
-
-"""
-I couldnt test for all the problems the programm may have
+I could not test for all the problems the programm may have
 Also did not have the time chnage the format and change/add more comments or delete unnecessary things that in the end was not used and maybe some debugging messages 
 
-
-"""
+Side note: I like how the README came out 
